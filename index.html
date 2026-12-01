@@ -232,13 +232,21 @@ h1.title { margin: 0; font: 400 clamp(2.3rem, 5.2vw, 3.9rem)/1 var(--display); l
 .tune span { color: var(--muted); }
 .tune code { display: block; margin-top: 6px; font: 11px/1.45 ui-monospace, Menlo, Consolas, monospace; color: var(--a1); user-select: all; word-break: break-all; }
 
+[hidden] { display: none !important; }
+.np { display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--muted); letter-spacing: .04em; }
+.bars { display: flex; align-items: flex-end; gap: 3px; height: 14px; }
+.bars i { display: block; width: 3px; height: 30%; border-radius: 2px; background: var(--a1); opacity: .45; transition: opacity .4s ease; }
+.np.on .bars i { opacity: 1; animation: eq 1s ease-in-out infinite; }
+.bars i:nth-child(2) { animation-delay: -.3s; } .bars i:nth-child(3) { animation-delay: -.6s; } .bars i:nth-child(4) { animation-delay: -.15s; }
+@keyframes eq { 0%, 100% { height: 25%; } 50% { height: 100%; } }
+
 @media (max-width: 479px) {
   .titlebox { gap: 16px; padding: 16px; }
   .descbox { padding: 18px 18px 16px; }
   .desc { font-size: 15.5px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .glow, .ring, .layer { animation: none; }
+  .glow, .ring, .layer, .np.on .bars i { animation: none; }
   .layer { transition-duration: .2s; }
 }
 </style>
@@ -275,7 +283,7 @@ h1.title { margin: 0; font: 400 clamp(2.3rem, 5.2vw, 3.9rem)/1 var(--display); l
         <button class="btn" id="spin" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 4v5h-5"/></svg>Spin</button>
         <button class="btn round" id="next" type="button" aria-label="Next song"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></button>
       </div>
-      <div class="hint">Press the center to play · drag the dial to change songs</div>
+      <div class="hint">Press the center to play a 30-second preview · drag the dial to change songs</div>
     </section>
 
     <section class="info" id="info" aria-live="polite">
@@ -527,7 +535,7 @@ h1.title { margin: 0; font: 400 clamp(2.3rem, 5.2vw, 3.9rem)/1 var(--display); l
     tween(target, dur, ease);
     show(i, dir, false);
     stopClip();
-    if (o.spin) setTimeout(() => { if (cur === i) playSong(i); }, 2600); else playSong(i);
+    if (o.spin) setTimeout(() => { if (cur === i) playSong(); }, 2600); else playSong();
   }
   $('#next').addEventListener('click', () => go(cur + 1));
   $('#prev').addEventListener('click', () => go(cur - 1));
@@ -587,25 +595,35 @@ h1.title { margin: 0; font: 400 clamp(2.3rem, 5.2vw, 3.9rem)/1 var(--display); l
     if (Math.abs(dx) > 70 && Math.abs(dy) < 50) go(cur + (dx < 0 ? 1 : -1));
   });
 
-  /* ---------------- audio: YouTube clips ---------------- */
+  /* ---------------- audio: Apple previews first, YouTube as backup ---------------- */
   const DWELL = 18000, bar = $('#bar');
   const ICON_PLAY = '<svg viewBox="0 0 14 14" fill="currentColor" aria-hidden="true"><path d="M3.5 2l8 5-8 5z"/></svg>';
   const ICON_PAUSE = '<svg viewBox="0 0 14 14" fill="currentColor" aria-hidden="true"><rect x="3" y="2" width="3" height="10" rx="1"/><rect x="8" y="2" width="3" height="10" rx="1"/></svg>';
+  // Optional per-song overrides, set on a song in SONGS above:
+  //   audio: 'audio/03.mp3'  plays your own file instead
+  //   apple: 123456789       pins one specific Apple Music track id
+  const EXPECT_MS = [227000, 245000, 272000, 196000, 297000, 312000, 326000, 183000, 298000, 216000];
+  SONGS.forEach((s, i) => { s.ms = EXPECT_MS[i]; });
+
+  const np = document.createElement('div');
+  np.className = 'np';
+  np.innerHTML = '<span class="bars" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span>30-second preview · Apple Music</span>';
   const vbox = document.createElement('div');
-  vbox.className = 'video';
+  vbox.className = 'video'; vbox.hidden = true;
   vbox.innerHTML = '<div id="yt"></div><div class="vnote" id="vnote"></div>';
-  $('#links').before(vbox);
+  $('#links').before(np); $('#links').before(vbox);
   const vnote = $('#vnote');
   const autoBtn = document.createElement('button');
   autoBtn.type = 'button'; autoBtn.className = 'btn'; autoBtn.id = 'auto'; autoBtn.textContent = 'Auto';
   autoBtn.setAttribute('aria-pressed', 'false'); autoBtn.setAttribute('aria-label', 'Auto-advance to the next song');
   document.querySelector('.controls').appendChild(autoBtn);
 
+  const aud = new Audio(); aud.preload = 'auto';
   const hosted = /^https?:$/.test(location.protocol);
-  let yt = null, ytReady = false, ytDead = false;
-  let wantPlay = false, playing = false, ended = false, ourPause = false, lastLoad = 0, poll = 0;
+  let engine = null, wantPlay = false, playing = false, ended = false, ourPause = false, lastLoad = 0, poll = 0, playToken = 0, audIdx = -1, ytIdx = -1;
+  let yt = null, ytReady = false, ytDead = false, ytStarted = false;
   let auto = false, elapsed = 0, last = 0, dwellRaf = 0;
-  const bad = {};
+  const bad = {}, resolved = {}, pending = {};
 
   const setProg = p => { bar.style.strokeDashoffset = (301.6 * (1 - Math.max(0, Math.min(1, p)))).toFixed(1); };
   const note = html => { vnote.innerHTML = html || ''; vnote.classList.toggle('show', !!html); };
@@ -614,11 +632,83 @@ h1.title { margin: 0; font: 400 clamp(2.3rem, 5.2vw, 3.9rem)/1 var(--display); l
     $('#hico').innerHTML = playing ? ICON_PAUSE : ICON_PLAY;
     hub.setAttribute('aria-label', playing ? 'Pause' : 'Play');
     hub.setAttribute('aria-pressed', String(playing));
+    np.classList.toggle('on', playing && engine === 'apple');
+    np.hidden = engine === 'yt';
+    vbox.hidden = engine !== 'yt';
   }
-  function resetAuto() { elapsed = 0; if (!(ytReady && wantPlay)) setProg(0); }
+  function resetAuto() { elapsed = 0; if (!(wantPlay && playing)) setProg(0); }
 
-  function initAudio() {
-    if (!hosted) { ytDead = true; note('<div>Audio plays once this page is hosted online, for example on GitHub Pages.<br>Opening the file straight from your computer will not play it.</div>'); return; }
+  /* --- finding the Apple preview for each song --- */
+  function jsonp(url) {
+    return new Promise((resolve, reject) => {
+      const cb = '__it' + Math.random().toString(36).slice(2), sc = document.createElement('script');
+      const fin = (fn, v) => { clearTimeout(tm); delete window[cb]; sc.remove(); fn(v); };
+      const tm = setTimeout(() => fin(reject, new Error('timeout')), 8000);
+      window[cb] = d => fin(resolve, d);
+      sc.onerror = () => fin(reject, new Error('network'));
+      sc.src = url + '&callback=' + cb;
+      document.head.appendChild(sc);
+    });
+  }
+  const norm = x => String(x).toLowerCase().replace(/\(.*?\)|\[.*?\]/g, '').replace(/\s-\s.*$/, '').replace(/[^a-z0-9 ]/g, '').replace(/\s+/g, ' ').trim();
+  const JUNK = /\blive\b|remix|karaoke|tribute|instrumental|acoustic|cover|sped up|slowed|made famous|lullaby|piano version|8-bit|workout|originally performed|reprise/i;
+  function score(r, s) {
+    if (!r.previewUrl || !r.trackName) return -1;
+    const t = norm(r.trackName), want = norm(s.title);
+    let sc;
+    if (t === want) sc = 10; else if (t.includes(want)) sc = 3; else return -1;
+    const lead = norm(s.artist.split(' ft.')[0]);
+    if (!norm(r.artistName).includes(lead)) return -1;
+    sc += 6;
+    if (JUNK.test(r.trackName + ' ' + (r.collectionName || '') + ' ' + r.artistName)) sc -= 20;
+    if (s.ms && r.trackTimeMillis && Math.abs(r.trackTimeMillis - s.ms) < 30000) sc += 4;
+    return sc;
+  }
+  function applePreview(i) {
+    const s = SONGS[i];
+    if (s.audio) return Promise.resolve(s.audio);
+    if (resolved[i]) return Promise.resolve(resolved[i]);
+    if (pending[i]) return pending[i];
+    const url = s.apple
+      ? `https://itunes.apple.com/lookup?id=${s.apple}&country=us`
+      : `https://itunes.apple.com/search?term=${encodeURIComponent(s.title + ' ' + s.artist.split(' ft.')[0])}&media=music&entity=song&limit=15&country=us`;
+    pending[i] = jsonp(url).then(d => {
+      const list = (d && d.results) || [];
+      let u = null;
+      if (s.apple) u = list[0] && list[0].previewUrl;
+      else { let best = null, bs = 0; list.forEach(r => { const sc = score(r, s); if (sc > bs) { bs = sc; best = r; } }); u = best && best.previewUrl; }
+      if (!u) throw new Error('no match');
+      resolved[i] = u.replace(/^http:\/\/([^/]*\.(?:apple|mzstatic)\.com)/, 'https://$1');
+      return resolved[i];
+    }).finally(() => { delete pending[i]; });
+    return pending[i];
+  }
+  function initAudio() { SONGS.forEach((_, i) => setTimeout(() => applePreview(i).catch(() => {}), 200 + i * 250)); }
+
+  /* --- playback: Apple preview via <audio> --- */
+  function startApple(i, url) {
+    engine = 'apple'; audIdx = i; note(''); lastLoad = performance.now();
+    aud.src = url; aud.volume = 0;
+    const p = aud.play();
+    if (p && p.catch) p.catch(err => {
+      if (err && err.name === 'NotAllowedError') { wantPlay = false; playing = false; setIcon(); }
+      else if (wantPlay && engine === 'apple') useYT(i);
+    });
+    setIcon();
+  }
+  aud.addEventListener('playing', () => { if (engine !== 'apple') return; playing = true; ended = false; wantPlay = true; startPoll(); setIcon(); });
+  aud.addEventListener('pause', () => {
+    const mine = ourPause; ourPause = false;
+    if (engine !== 'apple' || aud.ended) return;
+    playing = false; if (!mine && performance.now() - lastLoad > 1500) wantPlay = false; setIcon();
+  });
+  aud.addEventListener('ended', () => { if (engine === 'apple') clipEnded(); });
+  aud.addEventListener('error', () => { if (engine === 'apple' && wantPlay) useYT(cur); });
+
+  /* --- playback: YouTube backup (loaded only when a preview is missing) --- */
+  function ensureYT() {
+    if (ytStarted) return; ytStarted = true;
+    if (!hosted) { ytDead = true; return; }
     window.onYouTubeIframeAPIReady = () => {
       yt = new YT.Player('yt', {
         width: '100%', height: '100%', videoId: SONGS[cur].yt,
@@ -627,29 +717,35 @@ h1.title { margin: 0; font: 400 clamp(2.3rem, 5.2vw, 3.9rem)/1 var(--display); l
       });
     };
     const sc = document.createElement('script');
-    sc.src = 'https://www.youtube.com/iframe_api'; sc.async = true; sc.onerror = deadAudio;
+    sc.src = 'https://www.youtube.com/iframe_api'; sc.async = true; sc.onerror = deadYT;
     document.head.appendChild(sc);
-    setTimeout(() => { if (!ytReady) deadAudio(); }, 9000);
+    setTimeout(() => { if (!ytReady) deadYT(); }, 9000);
   }
-  function deadAudio() {
-    if (ytReady) return;
-    ytDead = true;
-    note('<div>Could not load the YouTube player.<br>Check your connection, or use the Spotify and YouTube buttons below.</div>');
+  function deadYT() {
+    if (ytReady) return; ytDead = true;
+    if (engine === 'yt') { note("<div>This song's preview and the backup player could not load. Use the Spotify button below.</div>"); wantPlay = false; playing = false; setIcon(); }
   }
-  function onReady() {
-    ytReady = true; note(''); try { yt.setVolume(100); } catch (_) {}
-    if (wantPlay) playSong(cur);
+  function onReady() { ytReady = true; try { yt.setVolume(100); } catch (_) {} if (wantPlay && engine === 'yt') loadYT(cur); }
+  function loadYT(i) {
+    const c = SONGS[i]; ytIdx = i; lastLoad = performance.now(); note('');
+    try { yt.loadVideoById({ videoId: c.yt, startSeconds: c.start }); yt.setVolume(0); } catch (_) {}
+  }
+  function useYT(i) {
+    engine = 'yt'; setIcon(); ensureYT();
+    if (ytDead) { note("<div>This song's preview and the backup player could not load. Use the Spotify button below.</div>"); wantPlay = false; playing = false; setIcon(); return; }
+    if (bad[i]) { note(badNote(i)); return; }
+    if (ytReady) loadYT(i); else note('<div>Loading the backup player…</div>');
   }
   function onStateChange(e) {
+    if (engine !== 'yt') return;
     const S = YT.PlayerState;
     if (e.data === S.PLAYING) {
       const t = yt.getCurrentTime(), c = SONGS[cur];
       if (t >= c.end - .3 || t < c.start - 2) yt.seekTo(c.start, true);
       playing = true; ended = false; wantPlay = true; note(''); startPoll();
     } else if (e.data === S.PAUSED) {
-      playing = false;
-      if (!ourPause && performance.now() - lastLoad > 1500) wantPlay = false;
-      ourPause = false;
+      const mine = ourPause; ourPause = false;
+      playing = false; if (!mine && performance.now() - lastLoad > 1500) wantPlay = false;
     } else if (e.data === S.ENDED) { playing = false; clipEnded(); }
     else if (e.data === S.CUED) { playing = false; }
     setIcon();
@@ -658,52 +754,63 @@ h1.title { margin: 0; font: 400 clamp(2.3rem, 5.2vw, 3.9rem)/1 var(--display); l
     bad[cur] = true; playing = false; setIcon(); note(badNote(cur));
     if (auto && wantPlay) setTimeout(() => go(cur + 1), 1500);
   }
+
+  /* --- shared: progress, fades, end of clip --- */
   function startPoll() { clearInterval(poll); poll = setInterval(tickClip, 100); }
   function tickClip() {
-    if (!ytReady || !playing) return;
-    const c = SONGS[cur], t = yt.getCurrentTime(), rel = t - c.start;
-    setProg(rel / (c.end - c.start));
-    const v = Math.max(0, Math.min(1, rel / .9, (c.end - t) / 1.5));
-    try { yt.setVolume(Math.round(100 * v)); } catch (_) {}
-    if (t >= c.end) clipEnded();
+    if (!playing) return;
+    if (engine === 'apple') {
+      const d = isFinite(aud.duration) && aud.duration > 0 ? aud.duration : 30, t = aud.currentTime;
+      setProg(t / d);
+      try { aud.volume = Math.max(0, Math.min(1, t / .6, (d - t) / 1.5)); } catch (_) {}
+    } else if (engine === 'yt' && ytReady) {
+      const c = SONGS[cur], t = yt.getCurrentTime(), rel = t - c.start;
+      setProg(rel / (c.end - c.start));
+      try { yt.setVolume(Math.round(100 * Math.max(0, Math.min(1, rel / .9, (c.end - t) / 1.5)))); } catch (_) {}
+      if (t >= c.end) clipEnded();
+    }
   }
   function clipEnded() {
     clearInterval(poll);
-    ourPause = true; try { yt.pauseVideo(); } catch (_) {}
+    if (engine === 'yt') { ourPause = true; try { yt.pauseVideo(); } catch (_) {} }
     playing = false; ended = true; setProg(1); setIcon();
     if (auto && wantPlay) setTimeout(() => go(cur + 1), 700);
   }
   function stopClip() {
-    clearInterval(poll);
-    if (ytReady && playing) { ourPause = true; try { yt.pauseVideo(); } catch (_) {} }
+    clearInterval(poll); playToken++;
+    if (engine === 'apple') { ourPause = true; aud.pause(); }
+    else if (engine === 'yt' && ytReady && playing) { ourPause = true; try { yt.pauseVideo(); } catch (_) {} }
     playing = false; ended = false; setIcon(); setProg(0);
   }
-  function playSong(i) {
-    note(bad[i] ? badNote(i) : (ytDead ? vnote.innerHTML : ''));
-    if (ytDead || !ytReady) return;
-    const c = SONGS[i]; lastLoad = performance.now();
-    try {
-      if (wantPlay) { yt.loadVideoById({ videoId: c.yt, startSeconds: c.start }); yt.setVolume(0); }
-      else yt.cueVideoById({ videoId: c.yt, startSeconds: c.start });
-    } catch (_) {}
+  function startCurrent() {
+    const i = cur, my = ++playToken;
+    clearInterval(poll); playing = false; ended = false; setProg(0);
+    const u = SONGS[i].audio || resolved[i];
+    if (u) { startApple(i, u); return; }
+    applePreview(i)
+      .then(url => { if (my === playToken && wantPlay) startApple(i, url); })
+      .catch(() => { if (my === playToken && wantPlay) useYT(i); });
   }
+  function playSong() { if (wantPlay) startCurrent(); }
   function togglePlay() {
-    if (ytDead) return;
-    if (!ytReady) { wantPlay = true; note('<div>Loading the player…</div>'); return; }
-    if (playing) { wantPlay = false; ourPause = true; yt.pauseVideo(); return; }
-    wantPlay = true; lastLoad = performance.now();
-    const c = SONGS[cur], t = yt.getCurrentTime();
-    if (ended || t < c.start - 1 || t >= c.end) { yt.seekTo(c.start, true); yt.setVolume(0); }
-    yt.playVideo();
+    if (playing) { wantPlay = false; ourPause = true; if (engine === 'apple') aud.pause(); else if (engine === 'yt') yt.pauseVideo(); return; }
+    wantPlay = true;
+    if (engine === 'apple' && audIdx === cur && !ended && aud.currentTime > .2 && aud.currentTime < (aud.duration || 30) - .3) { lastLoad = performance.now(); aud.play(); return; }
+    if (engine === 'yt' && ytReady && ytIdx === cur && !ended) {
+      const c = SONGS[cur], t = yt.getCurrentTime();
+      if (t >= c.start - 1 && t < c.end) { lastLoad = performance.now(); yt.playVideo(); return; }
+    }
+    startCurrent();
   }
   hub.addEventListener('click', togglePlay);
 
-  /* auto-advance: after each clip (or every 18s when no audio is playing) */
+  /* auto-advance: after each clip (or every 18s when nothing is playing) */
   function dwellTick(t) {
     if (!auto) return;
     dwellRaf = requestAnimationFrame(dwellTick);
     const dt = Math.min(100, t - last); last = t;
-    if (ytReady && wantPlay && !ytDead) return;
+    if (wantPlay && playing) return;
+    if (wantPlay && !ended) return;
     elapsed += dt; setProg(elapsed / DWELL);
     if (elapsed >= DWELL) { elapsed = 0; go(cur + 1); }
   }
@@ -712,7 +819,7 @@ h1.title { margin: 0; font: 400 clamp(2.3rem, 5.2vw, 3.9rem)/1 var(--display); l
     autoBtn.setAttribute('aria-pressed', String(auto)); autoBtn.classList.toggle('on', auto);
     cancelAnimationFrame(dwellRaf);
     if (auto) { last = performance.now(); dwellRaf = requestAnimationFrame(dwellTick); }
-    else { elapsed = 0; if (!(ytReady && wantPlay)) setProg(0); }
+    else { elapsed = 0; if (!playing) setProg(0); }
   }
   autoBtn.addEventListener('click', toggleAuto);
   document.addEventListener('visibilitychange', () => { last = performance.now(); });
@@ -738,7 +845,7 @@ h1.title { margin: 0; font: 400 clamp(2.3rem, 5.2vw, 3.9rem)/1 var(--display); l
   function tuneKey(e) {
     const k = e.key.toLowerCase();
     if (k === 't') { tuneOn = !tuneOn; tune.hidden = !tuneOn; drawTune(); return true; }
-    if (!tuneOn || !ytReady) return false;
+    if (!tuneOn || !ytReady || engine !== 'yt') return false;
     const c = SONGS[cur], t = yt.getCurrentTime();
     if (k === 's') { c.start = Math.max(0, Math.round(t * 2) / 2); c.end = c.start + 32; saveTune(); return true; }
     if (k === 'e' && t > c.start + 3) { c.end = Math.round(t * 2) / 2; saveTune(); return true; }
