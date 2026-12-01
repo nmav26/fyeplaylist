@@ -1,0 +1,760 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>First Semester Playlist</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet">
+<style>
+@property --a1 { syntax: '<color>'; inherits: true; initial-value: #ff9a62; }
+@property --a2 { syntax: '<color>'; inherits: true; initial-value: #ffd29a; }
+
+/* Layout: left, a glowing dial that rotates to each song; right, a title box and a
+   description box floating over full-bleed art that cross-fades per song. */
+:root {
+  --bg: #07080b;
+  --fg: #f3f0ea;
+  --muted: #a4a6b2;
+  --line: rgba(255,255,255,.11);
+  --glass: rgba(11,12,18,.55);
+  --display: 'Instrument Serif', 'Iowan Old Style', Georgia, serif;
+  --body: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --ease: cubic-bezier(.22,1,.36,1);
+  color-scheme: dark;
+  transition: --a1 1.4s ease, --a2 1.4s ease;
+}
+* { box-sizing: border-box; }
+:root { overflow-x: clip; }
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--body);
+  overflow-x: clip;
+  -webkit-font-smoothing: antialiased;
+}
+button { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--a1); outline-offset: 3px; }
+
+/* ---------- background art ---------- */
+.bg { position: fixed; inset: 0; z-index: 0; overflow: hidden; background: var(--bg); }
+.layer {
+  position: absolute; inset: -14%;
+  opacity: 0;
+  transition: opacity 1.5s ease;
+  animation: drift 30s ease-in-out infinite alternate;
+  filter: blur(24px) saturate(1.3) brightness(.78);
+  will-change: opacity, transform;
+}
+.layer.on { opacity: 1; }
+.layer svg, .layer img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.shade {
+  position: absolute; inset: 0;
+  background:
+    radial-gradient(120% 90% at 50% 45%, transparent 0%, rgba(5,6,9,.38) 70%, rgba(5,6,9,.82) 100%),
+    linear-gradient(to bottom, rgba(5,6,9,.3), rgba(5,6,9,.5));
+}
+.grain {
+  position: absolute; inset: 0; opacity: .08; mix-blend-mode: overlay; pointer-events: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='200' height='200' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+@keyframes drift {
+  from { transform: translate3d(-2.5%, -1.5%, 0) scale(1.02); }
+  to   { transform: translate3d(2.5%, 2%, 0) scale(1.1); }
+}
+
+/* ---------- shell ---------- */
+.shell {
+  position: relative; z-index: 1;
+  min-height: calc(100svh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+  display: flex; flex-direction: column;
+  padding-block: 22px 30px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  max-width: 1280px; margin: 0 auto;
+}
+.top { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; }
+.kicker { font-family: var(--display); font-style: italic; font-size: clamp(1.15rem, 2.4vw, 1.5rem); line-height: 1.2; min-width: 0; }
+.kicker small {
+  display: block; margin-top: 4px;
+  font: 500 10.5px/1 var(--body); font-style: normal;
+  letter-spacing: .18em; text-transform: uppercase; color: var(--muted);
+}
+.count { font: 500 13px var(--body); font-variant-numeric: tabular-nums; color: var(--muted); letter-spacing: .06em; white-space: nowrap; }
+.count b { color: var(--fg); font-weight: 600; }
+
+.stage {
+  flex: 1;
+  display: grid; grid-template-columns: minmax(0, 1fr);
+  align-content: center; justify-items: center;
+  gap: 30px; padding-top: 22px;
+}
+@media (min-width: 880px) {
+  .stage { grid-template-columns: auto minmax(0, 540px); justify-content: center; gap: clamp(36px, 6vw, 96px); align-items: center; }
+}
+
+/* ---------- the glowing dial ---------- */
+.wheel-col { display: flex; flex-direction: column; align-items: center; gap: 26px; }
+.wheel { --size: min(72vw, 400px); position: relative; width: var(--size); height: var(--size); user-select: none; -webkit-user-select: none; }
+@media (min-width: 880px) { .wheel { --size: min(44vw, 70vh, 540px); } }
+
+.glow, .ring { position: absolute; border-radius: 50%; pointer-events: none; }
+.glow {
+  inset: -6%;
+  background: conic-gradient(from 0deg, var(--a1), var(--a2), transparent 38%, var(--a1) 62%, transparent 84%, var(--a1));
+  -webkit-mask: radial-gradient(farthest-side, transparent 74%, #000 79%, #000 88%, transparent 100%);
+          mask: radial-gradient(farthest-side, transparent 74%, #000 79%, #000 88%, transparent 100%);
+  filter: blur(22px);
+  animation: spin 28s linear infinite, breathe 7s ease-in-out infinite alternate;
+}
+.ring {
+  inset: 3%;
+  background: conic-gradient(from 0deg, var(--a1), var(--a2), rgba(255,255,255,.05) 40%, var(--a1) 64%, rgba(255,255,255,.05) 86%, var(--a1));
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 1.5px));
+          mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 1.5px));
+  animation: spin 28s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes breathe { from { opacity: .42; } to { opacity: .78; } }
+
+.notch { position: absolute; left: 50%; top: 5.4%; width: 14px; height: 10px; margin-left: -7px; color: var(--a1); filter: drop-shadow(0 0 7px var(--a1)); pointer-events: none; z-index: 2; }
+
+.dial {
+  position: absolute; inset: 9%; border-radius: 50%;
+  --r: calc(var(--size) * .35);
+  transform: rotate(var(--ang, 0deg));
+  border: 1px solid var(--line);
+  background: radial-gradient(circle, rgba(255,255,255,.04), rgba(255,255,255,.012) 62%, transparent 72%);
+  cursor: grab; touch-action: none;
+}
+.dial.dragging { cursor: grabbing; }
+.dial::before {
+  content: ""; position: absolute; inset: 2.5%; border-radius: 50%; pointer-events: none;
+  background: repeating-conic-gradient(from -.4deg, rgba(255,255,255,.2) 0 .8deg, transparent .8deg 9deg);
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 9px), #000 calc(100% - 9px));
+          mask: radial-gradient(farthest-side, transparent calc(100% - 9px), #000 calc(100% - 9px));
+}
+.node {
+  position: absolute; left: 50%; top: 50%; width: 0; height: 0; padding: 0; border: 0; background: none; cursor: pointer;
+  transform: rotate(calc(var(--i) * 36deg)) translateY(calc(var(--r) * -1));
+}
+.node::after { content: ""; position: absolute; left: -21px; top: -21px; width: 42px; height: 42px; border-radius: 50%; }
+.node .dot {
+  position: absolute; left: -5px; top: -5px; width: 10px; height: 10px; border-radius: 50%;
+  background: rgba(255,255,255,.3);
+  transition: transform .7s var(--ease), background .7s ease, box-shadow .7s ease;
+}
+.node .tag {
+  position: absolute; left: 0; top: 0;
+  transform: translate(-50%, -50%) translateY(27px) rotate(calc(var(--i) * -36deg - var(--ang, 0deg)));
+  font: 500 10.5px/1 var(--body); letter-spacing: .08em; font-variant-numeric: tabular-nums;
+  color: rgba(255,255,255,.46); transition: color .6s ease; pointer-events: none;
+}
+.node.active .dot { transform: scale(1.9); background: var(--c); box-shadow: 0 0 20px 2px var(--c); }
+.node.active .tag { color: var(--fg); }
+.node:hover .dot { background: rgba(255,255,255,.7); }
+.node.active:hover .dot { background: var(--c); }
+
+.hub {
+  position: absolute; left: 50%; top: 50%; width: 33%; aspect-ratio: 1; transform: translate(-50%, -50%);
+  border-radius: 50%; border: 1px solid var(--line); cursor: pointer;
+  background: radial-gradient(circle at 50% 30%, rgba(255,255,255,.09), rgba(255,255,255,.02));
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+  display: grid; place-items: center; align-content: center; gap: 6px; padding: 0;
+  transition: background .4s ease, transform .5s var(--ease);
+}
+.hub:hover { background: radial-gradient(circle at 50% 30%, rgba(255,255,255,.14), rgba(255,255,255,.04)); }
+.hub:active { transform: translate(-50%, -50%) scale(.97); }
+.hub .prog { position: absolute; inset: -7px; width: calc(100% + 14px); height: calc(100% + 14px); transform: rotate(-90deg); pointer-events: none; }
+.hub .prog circle { fill: none; stroke-width: 1.6; }
+.hub .prog .track { stroke: rgba(255,255,255,.07); }
+.hub .prog .bar { stroke: var(--a1); stroke-linecap: round; stroke-dasharray: 301.6; stroke-dashoffset: 301.6; filter: drop-shadow(0 0 4px var(--a1)); }
+.hnum { font-family: var(--display); font-size: clamp(2rem, calc(var(--size) * .1), 3.4rem); line-height: 1; font-variant-numeric: tabular-nums; }
+.hico { display: block; width: 14px; height: 14px; color: var(--muted); }
+.hico svg { display: block; width: 100%; height: 100%; }
+
+.controls { display: flex; align-items: center; gap: 14px; }
+.btn {
+  height: 46px; min-width: 46px; padding: 0 16px; border-radius: 999px;
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  background: var(--glass); border: 1px solid var(--line); cursor: pointer;
+  -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
+  font-size: 13px; font-weight: 500; letter-spacing: .04em;
+  transition: background .3s ease, transform .5s var(--ease), border-color .3s ease;
+}
+.btn.round { padding: 0; width: 46px; }
+.btn:hover { background: rgba(255,255,255,.1); border-color: rgba(255,255,255,.22); }
+.btn:active { transform: scale(.94); }
+.btn svg { width: 18px; height: 18px; display: block; }
+.hint { font-size: 11.5px; color: var(--muted); letter-spacing: .04em; text-align: center; text-wrap: balance; max-width: 30ch; }
+
+/* ---------- info boxes ---------- */
+.info { width: 100%; display: grid; gap: 14px; touch-action: pan-y; }
+.glass {
+  background: var(--glass); border: 1px solid var(--line); border-radius: 22px;
+  -webkit-backdrop-filter: blur(20px) saturate(1.2); backdrop-filter: blur(20px) saturate(1.2);
+  box-shadow: 0 24px 60px rgba(0,0,0,.35);
+}
+.titlebox { padding: 20px 22px; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 20px; align-items: center; }
+.tile {
+  width: clamp(80px, 12vw, 118px); aspect-ratio: 1; border-radius: 14px; overflow: hidden;
+  box-shadow: 0 16px 36px rgba(0,0,0,.5), 0 0 0 1px var(--line); background: #0d0e14;
+}
+.tile svg, .tile img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.tt { min-width: 0; display: grid; gap: 8px; }
+.eyebrow { font: 500 10.5px/1 var(--body); letter-spacing: .16em; text-transform: uppercase; color: var(--muted); display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.eyebrow b { color: var(--a1); font-weight: 600; font-variant-numeric: tabular-nums; }
+.eyebrow i { width: 18px; height: 1px; background: var(--line); display: block; }
+h1.title { margin: 0; font: 400 clamp(2.3rem, 5.2vw, 3.9rem)/1 var(--display); letter-spacing: -.01em; text-wrap: balance; overflow-wrap: anywhere; }
+.artist { margin: 0; font-size: 15px; color: var(--muted); }
+.descbox { padding: 22px 24px 20px; display: grid; gap: 14px; }
+.theme { font: 500 10.5px/1 var(--body); letter-spacing: .16em; text-transform: uppercase; color: var(--a1); }
+.desc { margin: 0; font-size: 16px; line-height: 1.7; color: rgba(243,240,234,.92); max-width: 62ch; }
+.desc .w { display: inline-block; }
+.links { display: flex; gap: 10px; flex-wrap: wrap; padding-top: 4px; }
+.pill {
+  display: inline-flex; align-items: center; gap: 7px; padding: 9px 15px; border-radius: 999px;
+  font-size: 12.5px; font-weight: 500; letter-spacing: .03em; color: var(--fg); text-decoration: none;
+  border: 1px solid var(--line); background: rgba(255,255,255,.04);
+  transition: background .3s ease, border-color .3s ease, transform .5s var(--ease);
+}
+.pill:hover { background: rgba(255,255,255,.11); border-color: rgba(255,255,255,.26); transform: translateY(-1px); }
+.pill svg { width: 11px; height: 11px; }
+
+.video { position: relative; width: 100%; max-width: 380px; aspect-ratio: 16 / 9; border-radius: 14px; overflow: hidden; background: #000; border: 1px solid var(--line); }
+.video iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; display: block; }
+.vnote { position: absolute; inset: 0; display: none; place-items: center; text-align: center; padding: 14px; font-size: 12.5px; line-height: 1.55; color: var(--muted); background: rgba(8,9,13,.9); }
+.vnote.show { display: grid; }
+.vnote a { color: var(--a1); }
+.btn.on { background: color-mix(in srgb, var(--a1) 24%, transparent); border-color: var(--a1); }
+.tune { position: fixed; left: 12px; bottom: 12px; z-index: 20; max-width: min(600px, calc(100vw - 24px)); background: rgba(0,0,0,.82); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; font: 12px/1.55 var(--body); color: var(--fg); }
+.tune span { color: var(--muted); }
+.tune code { display: block; margin-top: 6px; font: 11px/1.45 ui-monospace, Menlo, Consolas, monospace; color: var(--a1); user-select: all; word-break: break-all; }
+
+@media (max-width: 479px) {
+  .titlebox { gap: 16px; padding: 16px; }
+  .descbox { padding: 18px 18px 16px; }
+  .desc { font-size: 15.5px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .glow, .ring, .layer { animation: none; }
+  .layer { transition-duration: .2s; }
+}
+</style>
+</head>
+<body>
+<div class="bg" aria-hidden="true">
+  <div class="layer"></div>
+  <div class="layer"></div>
+  <div class="shade"></div>
+  <div class="grain"></div>
+</div>
+
+<div class="shell">
+  <header class="top">
+    <div class="kicker">Reflecting on my First Semester at BW<small>A playlist</small></div>
+    <div class="count" aria-hidden="true"><b id="cnt">01</b> / 10</div>
+  </header>
+
+  <main class="stage">
+    <section class="wheel-col">
+      <div class="wheel" id="wheel">
+        <div class="glow"></div>
+        <div class="ring"></div>
+        <svg class="notch" viewBox="0 0 14 10" aria-hidden="true"><path d="M0 0h14L7 10z" fill="currentColor"/></svg>
+        <div class="dial" id="dial" role="group" aria-label="Song dial. Drag, scroll, or use the arrow keys."></div>
+        <button class="hub" id="hub" type="button" aria-pressed="false" aria-label="Start auto-advance">
+          <svg class="prog" viewBox="0 0 100 100" aria-hidden="true"><circle class="track" cx="50" cy="50" r="48"/><circle class="bar" id="bar" cx="50" cy="50" r="48"/></svg>
+          <span class="hnum" id="hnum">01</span>
+          <span class="hico" id="hico"></span>
+        </button>
+      </div>
+      <div class="controls">
+        <button class="btn round" id="prev" type="button" aria-label="Previous song"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
+        <button class="btn" id="spin" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 4v5h-5"/></svg>Spin</button>
+        <button class="btn round" id="next" type="button" aria-label="Next song"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></button>
+      </div>
+      <div class="hint">Press the center to play · drag the dial to change songs</div>
+    </section>
+
+    <section class="info" id="info" aria-live="polite">
+      <div class="titlebox glass">
+        <div class="tile" id="tile"></div>
+        <div class="tt">
+          <div class="eyebrow" id="eyebrow"><b id="enum">01</b><i></i><span id="chap"></span></div>
+          <h1 class="title" id="title"></h1>
+          <p class="artist" id="artist"></p>
+        </div>
+      </div>
+      <div class="descbox glass">
+        <div class="theme" id="theme"></div>
+        <p class="desc" id="desc"></p>
+        <div class="links" id="links"></div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<script>
+(() => {
+  const N = 10, STEP = 360 / N;
+  const $ = s => document.querySelector(s);
+  const mod = (n, m) => ((n % m) + m) % m;
+  const pad = n => String(n).padStart(2, '0');
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const EASE = 'cubic-bezier(.22,1,.36,1)';
+
+  /* ---------------- content ---------------- */
+  const SONGS = [
+    { title: 'Outside', artist: 'Calvin Harris ft. Ellie Goulding', chapter: 'Starting out', theme: 'Freedom', c: ['#ff9a62', '#ffd29a'],
+      desc: "This song represents me walking out of high school and moving on into college. At BW I have room to start to decide who I want to be and how I want to spend my time, and what career path I want to pursue. This song is the feeling of stepping into the freedom that college allows, which high school doesn't.",
+      spotify: 'https://open.spotify.com/track/7MmG8p0F9N3C4AXdK6o6Eb', yt: 'MjEYCUJuh-g' },
+    { title: 'Eye of the Tiger', artist: 'Survivor', chapter: 'The first weeks', theme: 'Rising to the challenge', c: ['#ffa21f', '#ff5a1f'],
+      desc: "This song is about me rising to the challenge of college. Starting weeks, pushing myself to meet new people, work hard, and stay locked in with understanding my classes.",
+      spotify: 'https://open.spotify.com/track/2HHtWyy5CgaQbC7XSoOb0e', yt: 'btPJPFnesV4' },
+    { title: "Can't Tell Me Nothing", artist: 'Kanye West', chapter: 'Finding my footing', theme: 'Trusting my own judgment', c: ['#5ee1c1', '#2f8fff'],
+      desc: "As the semester began, I learned how to trust my own judgement. Nobody else is setting up my schedule anymore, and everything is up to me. I built a routine that worked best for myself, and stayed close to what I valued, including making time for going to the gym and working my job during college.",
+      spotify: 'https://open.spotify.com/track/6blB3TgR6VY9fo3wdfKo2h', yt: 'E58qLXBfLrs' },
+    { title: 'Breaking the Habit', artist: 'Linkin Park', chapter: 'A few weeks in', theme: 'Breaking old habits', c: ['#c7b6ff', '#ff5d8f'],
+      desc: "After being in college for a few weeks, I began to understand how some of my high school way of doing things wouldn't work in college. I had to work on my study habits, and change my older habits, like procrastinating and studying at the last minute, with better ones.",
+      spotify: 'https://open.spotify.com/track/6n8TMVyFKoUmDc4apxceRD', yt: 'v2H4l9RpkwM' },
+    { title: "Ain't It Fun", artist: 'Paramore', chapter: 'Routine set in', theme: 'Juggling everything', c: ['#ff6b9d', '#ffd166'],
+      desc: "Once I got a solid routine going, the reality of juggling everything in college hit me. Juggling classes, homework, shifts at the pizzeria, working out, and my other responsibilities were all overwhelming me. This song is about being on your own in the real world when you are an adult, and I felt just that during college.",
+      spotify: 'https://open.spotify.com/track/1j8z4TTjJ1YOdoFEDwJTQa', yt: 'EFEmTsfFL5A' },
+    { title: 'Stronger', artist: 'Kanye West', chapter: 'The busy stretch', theme: 'Taking care of myself', c: ['#9fb4ff', '#ff8a3d'],
+      desc: "Even during the busy moments of the semester, especially around midterms, I made sure going to the gym and taking care of myself didn't get sidelined. I protected that time because it helped with my mental health and keep my physical health too. The name of this song speaks for itself.",
+      spotify: 'https://open.spotify.com/track/0j2T0R9dR9qdJYsB7ciXhf', yt: 'PsO6ZnUZI0g' },
+    { title: 'Lose Yourself', artist: 'Eminem', chapter: 'Midterms', theme: 'Locking in', c: ['#ffcf5a', '#ff8a1f'],
+      desc: "Midterms was my biggest locking in moment. This song is knowing you only get so many chances and you have to take each one seriously. When I had big exams and projects coming up, I had to cut out all my big distractions and focus, because I knew I only had one shot.",
+      spotify: 'https://open.spotify.com/track/5Z01UMMf7V1o0MzF86s6WJ', yt: '_Yhyp-_hX2s' },
+    { title: 'Hard Times', artist: 'Paramore', chapter: 'A rough patch', theme: 'Getting through it', c: ['#8ab4ff', '#b9a6ff'],
+      desc: "This song is about getting through rough patches in life. Getting through exams and projects all stacked up made my energy run super thin, but I still got through all the hard times this semester.",
+      spotify: 'https://open.spotify.com/track/0w5Bdu51Ka25Pf3hojsKHh', yt: 'AEB6ibtdPZc' },
+    { title: 'Till I Collapse', artist: 'Eminem ft. Nate Dogg', chapter: 'Late semester', theme: 'Pushing my limits', c: ['#ff6a4d', '#ffb347'],
+      desc: "I learned this semester that I can push myself a lot harder than I thought, and I can manage my time really well. Whether it's a tough week of classes and work, I was still able to keep on pushing and never miss a day of class, the gym, or work. This song is about going past your limits and I definitely feel like I pushed past my own limits this semester.",
+      spotify: 'https://open.spotify.com/track/4xkOaSrkexMciUUogZKVTS', yt: 'ytQ5CYE1VZw' },
+    { title: 'In the End', artist: 'Linkin Park', chapter: 'Finals', theme: 'Looking back', c: ['#ffd6a5', '#ff9770'],
+      desc: "As the semester is closing, this song represents the end of everything so far. The work I did added up, and even though I started out nervous and unsure of what will happen, I ended up confident and with better habits than what I started with.",
+      spotify: 'https://open.spotify.com/track/60a0Rd6pjrkxjPbaKzXjfq', yt: 'eVTXPUF4Oz4' }
+  ];
+  // To use real album covers, publish image files next to this page and set cover: 'covers/01.jpg' on a song.
+  SONGS.forEach(s => { s.cover = s.cover || null; });
+  // Clip start/end (seconds into each YouTube video). Press T on the page to fine-tune them by ear.
+  const CLIPS = [
+    [42, 74],   // 1  Outside
+    [78, 110],  // 2  Eye of the Tiger
+    [58, 90],   // 3  Can't Tell Me Nothing
+    [55, 87],   // 4  Breaking the Habit
+    [42, 74],   // 5  Ain't It Fun
+    [0, 34],    // 6  Stronger
+    [36, 70],   // 7  Lose Yourself
+    [30, 62],   // 8  Hard Times
+    [96, 128],  // 9  Till I Collapse
+    [46, 78]    // 10 In the End
+  ];
+  SONGS.forEach((s, i) => { s.start = CLIPS[i][0]; s.end = CLIPS[i][1]; });
+
+  /* ---------------- generated art (one original motif per song) ---------------- */
+  function rng(seed) { return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; };
+  const ART = [
+    // 1 Outside: a sun rising past the horizon
+    () => `<defs><linearGradient id="g0" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#120a26"/><stop offset=".55" stop-color="#7a2f5e"/><stop offset="1" stop-color="#ff9a62"/></linearGradient><radialGradient id="h0"><stop offset="0" stop-color="#fff0cc"/><stop offset=".6" stop-color="#ffb26b"/><stop offset="1" stop-color="#ff7a59"/></radialGradient></defs>
+      <rect width="800" height="800" fill="url(#g0)"/><circle cx="400" cy="470" r="175" fill="url(#h0)"/><rect y="470" width="800" height="330" fill="#0f0820"/>
+      ${[0,1,2,3,4,5,6].map(k => `<rect x="${250 + k * 18}" y="${492 + k * 36}" width="${300 - k * 36}" height="8" rx="4" fill="#ffc08a" opacity="${(.55 - k * .07).toFixed(2)}"/>`).join('')}
+      <path d="M0 470H800" stroke="#ffd4a6" stroke-opacity=".5"/>`,
+    // 2 Eye of the Tiger: an amber eye
+    () => `<defs><radialGradient id="g1" cx=".5" cy=".5" r=".7"><stop offset="0" stop-color="#3a1604"/><stop offset="1" stop-color="#0d0502"/></radialGradient><radialGradient id="h1"><stop offset="0" stop-color="#ffe08a"/><stop offset=".55" stop-color="#ff9a1f"/><stop offset="1" stop-color="#b8330a"/></radialGradient></defs>
+      <rect width="800" height="800" fill="url(#g1)"/>
+      ${Array.from({ length: 14 }, (_, k) => `<rect x="388" y="110" width="24" height="210" fill="#ff7a1a" opacity=".11" transform="rotate(${(k * 360 / 14).toFixed(1)} 400 400)"/>`).join('')}
+      <path d="M60 400Q400 130 740 400Q400 670 60 400Z" fill="url(#h1)"/>
+      <circle cx="400" cy="400" r="122" fill="none" stroke="#7a1f05" stroke-width="10" opacity=".7"/><circle cx="400" cy="400" r="86" fill="none" stroke="#ffd36b" stroke-width="3" opacity=".55"/>
+      <ellipse cx="400" cy="400" rx="30" ry="112" fill="#0a0403"/><ellipse cx="362" cy="352" rx="14" ry="8" fill="#fff" opacity=".55"/>`,
+    // 3 Can't Tell Me Nothing: a road to your own horizon
+    () => `<defs><linearGradient id="g2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#050b18"/><stop offset=".55" stop-color="#0f3b4d"/><stop offset="1" stop-color="#2fd0b0"/></linearGradient></defs>
+      <rect width="800" height="800" fill="url(#g2)"/><circle cx="400" cy="380" r="95" fill="#9ff5de" opacity=".88"/><rect y="430" width="800" height="370" fill="#04101a"/>
+      <path d="M120 800L370 430H430L680 800Z" fill="#0b2433"/><path d="M120 800L370 430M680 800L430 430" stroke="#5ee1c1" stroke-width="4" opacity=".7"/>
+      ${Array.from({ length: 6 }, (_, k) => { const t = Math.pow((k + 1) / 7, 1.7); const w = 3 + 14 * t, h = 8 + 70 * t, y = 432 + 360 * t; return `<rect x="${(400 - w / 2).toFixed(1)}" y="${y.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" fill="#bff7ea" opacity=".8"/>`; }).join('')}`,
+    // 4 Breaking the Habit: a ring that has come apart
+    () => `<defs><radialGradient id="g3" cx=".5" cy=".5" r=".75"><stop offset="0" stop-color="#1d1236"/><stop offset="1" stop-color="#07050f"/></radialGradient></defs>
+      <rect width="800" height="800" fill="url(#g3)"/>
+      <g fill="none" stroke-linecap="round">
+        <circle cx="400" cy="400" r="270" stroke="#c7b6ff" stroke-width="16" stroke-dasharray="760 150 220 560" transform="rotate(-25 400 400)"/>
+        <circle cx="400" cy="400" r="205" stroke="#ff5d8f" stroke-width="12" stroke-dasharray="420 130 380 360" transform="rotate(48 400 400)"/>
+        <circle cx="400" cy="400" r="140" stroke="#c7b6ff" stroke-width="8" opacity=".8" stroke-dasharray="200 100 260 280" transform="rotate(130 400 400)"/>
+      </g>
+      <polygon points="610,160 656,148 636,198" fill="#ff5d8f" opacity=".85"/><polygon points="150,620 196,640 160,676" fill="#c7b6ff" opacity=".8"/><polygon points="660,560 700,590 650,612" fill="#ff5d8f" opacity=".7"/><polygon points="120,210 160,196 150,242" fill="#c7b6ff" opacity=".7"/>
+      <circle cx="400" cy="400" r="16" fill="#fff" opacity=".92"/>`,
+    // 5 Ain't It Fun: orbs in the air
+    () => `<defs><linearGradient id="g4" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1b0914"/><stop offset="1" stop-color="#3b0f2b"/></linearGradient>
+      <radialGradient id="o4a"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#ff6b9d"/></radialGradient><radialGradient id="o4b"><stop offset="0" stop-color="#fff6d2"/><stop offset="1" stop-color="#ffd166"/></radialGradient><radialGradient id="o4c"><stop offset="0" stop-color="#ffe0d6"/><stop offset="1" stop-color="#ff7a59"/></radialGradient></defs>
+      <rect width="800" height="800" fill="url(#g4)"/>
+      <g fill="none" stroke-width="3"><path d="M110 620Q400 60 690 620" stroke="#ff6b9d" stroke-opacity=".5"/><path d="M190 660Q400 220 610 660" stroke="#ffd166" stroke-opacity=".5"/><path d="M270 690Q400 380 530 690" stroke="#fff" stroke-opacity=".3"/></g>
+      <circle cx="400" cy="340" r="48" fill="url(#o4a)"/><circle cx="255" cy="410" r="30" fill="url(#o4b)"/><circle cx="545" cy="410" r="38" fill="url(#o4c)"/>
+      <circle cx="400" cy="440" r="20" fill="#fff" opacity=".9"/><circle cx="316" cy="475" r="26" fill="url(#o4a)" opacity=".9"/><circle cx="484" cy="475" r="22" fill="url(#o4b)" opacity=".9"/>`,
+    // 6 Stronger: a loaded bar
+    () => `<defs><linearGradient id="g5" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0b0e17"/><stop offset="1" stop-color="#1b2236"/></linearGradient><linearGradient id="h5" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d4deff"/><stop offset="1" stop-color="#6f86d6"/></linearGradient></defs>
+      <rect width="800" height="800" fill="url(#g5)"/><ellipse cx="400" cy="640" rx="330" ry="36" fill="#ff8a3d" opacity=".2"/>
+      <rect x="70" y="392" width="660" height="16" rx="8" fill="#9aa7c7"/>
+      <rect x="168" y="235" width="36" height="330" rx="10" fill="url(#h5)"/><rect x="210" y="275" width="30" height="250" rx="9" fill="url(#h5)" opacity=".92"/><rect x="246" y="315" width="24" height="170" rx="8" fill="url(#h5)" opacity=".85"/>
+      <rect x="596" y="235" width="36" height="330" rx="10" fill="url(#h5)"/><rect x="560" y="275" width="30" height="250" rx="9" fill="url(#h5)" opacity=".92"/><rect x="530" y="315" width="24" height="170" rx="8" fill="url(#h5)" opacity=".85"/>
+      <rect x="274" y="380" width="14" height="40" rx="4" fill="#ff8a3d"/><rect x="512" y="380" width="14" height="40" rx="4" fill="#ff8a3d"/>`,
+    // 7 Lose Yourself: one spotlight
+    () => { const r = rng(7); const dust = Array.from({ length: 70 }, () => { const y = 80 + r() * 660, hw = (y + 40) / 800 * 250, x = 400 + (r() * 2 - 1) * hw; return `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${(.8 + r() * 1.8).toFixed(1)}" fill="#fff" opacity="${(.25 + r() * .55).toFixed(2)}"/>`; }).join('');
+      return `<defs><linearGradient id="g6" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0a0906"/><stop offset="1" stop-color="#1d1405"/></linearGradient><linearGradient id="h6" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff2b8" stop-opacity=".95"/><stop offset="1" stop-color="#ffb02e" stop-opacity=".06"/></linearGradient></defs>
+      <rect width="800" height="800" fill="url(#g6)"/><polygon points="400,-40 150,760 650,760" fill="url(#h6)"/><ellipse cx="400" cy="752" rx="250" ry="46" fill="#ffcf5a" opacity=".55"/><ellipse cx="400" cy="752" rx="150" ry="26" fill="#fff4c2" opacity=".6"/>${dust}`; },
+    // 8 Hard Times: rain, with light coming up underneath
+    () => { const r = rng(8); const rain = Array.from({ length: 48 }, () => { const x = r() * 900, y = -50 + r() * 700, l = 70 + r() * 90; return `<line x1="${x.toFixed(0)}" y1="${y.toFixed(0)}" x2="${(x - l * .3).toFixed(0)}" y2="${(y + l).toFixed(0)}" stroke="#8ab4ff" stroke-width="${(1.5 + r() * 1.2).toFixed(1)}" opacity="${(.15 + r() * .4).toFixed(2)}" stroke-linecap="round"/>`; }).join('');
+      return `<defs><linearGradient id="g7" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#060a18"/><stop offset="1" stop-color="#101d3d"/></linearGradient><radialGradient id="h7" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#b9a6ff" stop-opacity=".9"/><stop offset="1" stop-color="#b9a6ff" stop-opacity="0"/></radialGradient></defs>
+      <rect width="800" height="800" fill="url(#g7)"/><circle cx="400" cy="860" r="430" fill="url(#h7)"/>${rain}`; },
+    // 9 Till I Collapse: bars that keep climbing
+    () => { const r = rng(9); const bars = Array.from({ length: 12 }, (_, k) => { const h = 70 + k * 38 + r() * 46; return `<rect x="${51 + k * 60}" y="${(700 - h).toFixed(0)}" width="38" height="${h.toFixed(0)}" rx="19" fill="url(#h8)"/>`; }).join('');
+      return `<defs><linearGradient id="g8" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#120606"/><stop offset="1" stop-color="#2a0b0b"/></linearGradient><linearGradient id="h8" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#ff4d4d"/><stop offset="1" stop-color="#ffb347"/></linearGradient></defs>
+      <rect width="800" height="800" fill="url(#g8)"/><circle cx="560" cy="290" r="260" fill="#ff4d4d" opacity=".13"/>${bars}<rect x="40" y="708" width="720" height="4" rx="2" fill="#ffb347" opacity=".5"/>`; },
+    // 10 In the End: rings settling around a last light
+    () => `<defs><radialGradient id="g9" cx=".5" cy=".62" r=".8"><stop offset="0" stop-color="#2a1d2e"/><stop offset="1" stop-color="#080a12"/></radialGradient></defs>
+      <rect width="800" height="800" fill="url(#g9)"/>
+      ${Array.from({ length: 8 }, (_, k) => `<circle cx="400" cy="480" r="${50 + k * 48}" fill="none" stroke="#ffd6a5" stroke-width="${(2 + (7 - k) * .6).toFixed(1)}" opacity="${(.78 - k * .09).toFixed(2)}"/>`).join('')}
+      <path d="M0 480H800" stroke="#ffd6a5" stroke-opacity=".22"/><circle cx="400" cy="480" r="64" fill="#ff9770" opacity=".28"/><circle cx="400" cy="480" r="26" fill="#fff1d6"/>`
+  ];
+  const artSvg = i => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 800" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${ART[i]()}</svg>`;
+  const artMarkup = i => SONGS[i].cover ? `<img src="${SONGS[i].cover}" alt="">` : artSvg(i);
+
+  /* ---------------- dial ---------------- */
+  const wheel = $('#wheel'), dial = $('#dial'), hub = $('#hub');
+  SONGS.forEach((s, i) => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'node';
+    b.style.setProperty('--i', i); b.style.setProperty('--c', s.c[0]);
+    b.setAttribute('aria-label', `${i + 1}. ${s.title}, ${s.artist}`);
+    b.innerHTML = `<span class="dot"></span><span class="tag">${pad(i + 1)}</span>`;
+    b.addEventListener('click', () => { if (!dragMoved) go(i); });
+    dial.appendChild(b);
+  });
+  const nodes = [...dial.querySelectorAll('.node')];
+
+  let ang = 0, vis = -1, cur = 0, raf = 0, dragMoved = false;
+  function render() {
+    dial.style.setProperty('--ang', ang.toFixed(3) + 'deg');
+    const v = mod(Math.round(-ang / STEP), N);
+    if (v !== vis) { vis = v; nodes.forEach((n, i) => n.classList.toggle('active', i === v)); }
+  }
+  const easeOutQuint = p => 1 - Math.pow(1 - p, 5);
+  const easeOutCubic = p => 1 - Math.pow(1 - p, 3);
+  function tween(to, dur, ease) {
+    cancelAnimationFrame(raf);
+    const from = ang, t0 = performance.now();
+    if (reduce || dur <= 0) { ang = to; render(); return; }
+    const tick = t => { const p = Math.min(1, (t - t0) / dur); ang = from + (to - from) * ease(p); render(); if (p < 1) raf = requestAnimationFrame(tick); };
+    raf = requestAnimationFrame(tick);
+  }
+  function angleFor(i) { const base = -i * STEP; return base + 360 * Math.round((ang - base) / 360); }
+
+  /* ---------------- background + accent ---------------- */
+  const layers = [...document.querySelectorAll('.layer')];
+  let flip = 0;
+  function setBg(i, instant) {
+    const next = layers[flip ^ 1], old = layers[flip];
+    next.innerHTML = artMarkup(i);
+    requestAnimationFrame(() => { next.classList.add('on'); old.classList.remove('on'); });
+    flip ^= 1;
+  }
+  function setAccent(i) {
+    const r = document.documentElement.style;
+    r.setProperty('--a1', SONGS[i].c[0]); r.setProperty('--a2', SONGS[i].c[1]);
+  }
+
+  /* ---------------- text content ---------------- */
+  const el = { eyebrow: $('#eyebrow'), title: $('#title'), artist: $('#artist'), theme: $('#theme'), desc: $('#desc'), links: $('#links'), tile: $('#tile') };
+  const arrow = '<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9l6-6M4 3h5v5"/></svg>';
+  const textParts = [el.eyebrow, el.title, el.artist, el.theme, el.desc, el.links];
+
+  function fill(i) {
+    const s = SONGS[i];
+    $('#enum').textContent = pad(i + 1);
+    $('#chap').textContent = s.chapter;
+    el.title.textContent = s.title;
+    el.artist.textContent = s.artist;
+    el.theme.textContent = s.theme;
+    el.desc.setAttribute('aria-label', s.desc);
+    el.desc.innerHTML = '';
+    s.desc.split(/(\s+)/).forEach(w => {
+      if (!w) return;
+      if (/^\s+$/.test(w)) { el.desc.appendChild(document.createTextNode(' ')); return; }
+      const sp = document.createElement('span'); sp.className = 'w'; sp.setAttribute('aria-hidden', 'true'); sp.textContent = w; el.desc.appendChild(sp);
+    });
+    el.links.innerHTML = `<a class="pill" href="${s.spotify}" target="_blank" rel="noopener noreferrer">Listen on Spotify ${arrow}</a><a class="pill" href="https://www.youtube.com/watch?v=${s.yt}" target="_blank" rel="noopener noreferrer">Watch on YouTube ${arrow}</a>`;
+    el.tile.innerHTML = artMarkup(i);
+    $('#cnt').textContent = pad(i + 1);
+    $('#hnum').textContent = pad(i + 1);
+  }
+  const anim = (node, frames, opts) => node.animate(frames, Object.assign({ easing: EASE, fill: 'both' }, opts));
+  let token = 0;
+  async function show(i, dir, first) {
+    const my = ++token;
+    setAccent(i); setBg(i);
+    if (!first) {
+      const d = reduce ? 1 : 260;
+      const outs = textParts.map(n => n.animate({ opacity: 0, transform: `translate3d(${-dir * 14}px,-8px,0)`, filter: 'blur(6px)' }, { duration: d, easing: 'cubic-bezier(.5,0,.75,0)', fill: 'forwards' }));
+      outs.push(el.tile.animate({ opacity: 0, transform: `perspective(700px) rotateY(${-dir * 70}deg) scale(.92)` }, { duration: reduce ? 1 : 320, easing: 'cubic-bezier(.5,0,.75,0)', fill: 'forwards' }));
+      outs.push($('#hnum').animate({ opacity: 0 }, { duration: d, fill: 'forwards' }));
+      await Promise.all(outs.map(a => a.finished.catch(() => {})));
+      if (my !== token) return;
+    }
+    fill(i);
+    [...textParts, el.tile, $('#hnum')].forEach(n => n.getAnimations().forEach(a => a.cancel()));
+    if (reduce) return;
+    textParts.forEach((n, k) => {
+      if (n === el.desc) return;
+      anim(n, [{ opacity: 0, transform: `translate3d(${dir * 18}px,18px,0)`, filter: 'blur(8px)' }, { opacity: 1, transform: 'none', filter: 'blur(0)' }], { duration: 850, delay: k * 70 });
+    });
+    const words = [...el.desc.querySelectorAll('.w')], per = Math.min(16, 900 / Math.max(words.length, 1));
+    words.forEach((w, k) => anim(w, [{ opacity: 0, transform: 'translateY(9px)', filter: 'blur(4px)' }, { opacity: 1, transform: 'none', filter: 'blur(0)' }], { duration: 650, delay: 260 + k * per }));
+    anim(el.tile, [{ opacity: 0, transform: `perspective(700px) rotateY(${dir * 70}deg) scale(.92)` }, { opacity: 1, transform: 'perspective(700px) rotateY(0) scale(1)' }], { duration: 1000 });
+    anim($('#hnum'), [{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: 700, delay: 120 });
+  }
+
+  /* ---------------- navigation ---------------- */
+  function go(i, o = {}) {
+    i = mod(i, N);
+    resetAuto();
+    if (i === cur && !o.force) { tween(angleFor(i), 700, easeOutQuint); return; }
+    const d = mod(i - cur + N / 2, N) - N / 2, dir = d >= 0 ? 1 : -1;
+    cur = i;
+    let target = angleFor(i);
+    let dur = 950 + Math.min(Math.abs(d), 4) * 110, ease = easeOutQuint;
+    if (o.spin) { target -= 360 * (2 + Math.floor(Math.random() * 2)); dur = 3600; ease = easeOutCubic; }
+    tween(target, dur, ease);
+    show(i, dir, false);
+    stopClip();
+    if (o.spin) setTimeout(() => { if (cur === i) playSong(i); }, 2600); else playSong(i);
+  }
+  $('#next').addEventListener('click', () => go(cur + 1));
+  $('#prev').addEventListener('click', () => go(cur - 1));
+  $('#spin').addEventListener('click', () => { let i; do { i = Math.floor(Math.random() * N); } while (i === cur); go(i, { spin: true }); });
+
+  document.addEventListener('keydown', e => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (tuneKey(e)) return;
+    if (e.key === 'ArrowRight' || e.key === 'ArrowDown') { e.preventDefault(); go(cur + 1); }
+    else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') { e.preventDefault(); go(cur - 1); }
+    else if (e.key === ' ' && !/^(BUTTON|A|INPUT)$/.test(document.activeElement && document.activeElement.tagName)) { e.preventDefault(); togglePlay(); }
+  });
+
+  let lastWheel = 0;
+  wheel.addEventListener('wheel', e => {
+    e.preventDefault();
+    const now = performance.now(), d = e.deltaY + e.deltaX;
+    if (now - lastWheel < 520 || Math.abs(d) < 8) return;
+    lastWheel = now; go(cur + (d > 0 ? 1 : -1));
+  }, { passive: false });
+
+  /* drag the dial */
+  let drag = null;
+  const pointerAngle = (x, y) => Math.atan2(y - drag.cy, x - drag.cx) * 180 / Math.PI;
+  dial.addEventListener('pointerdown', e => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    const r = wheel.getBoundingClientRect();
+    drag = { cx: r.left + r.width / 2, cy: r.top + r.height / 2, x: e.clientX, y: e.clientY, ang0: ang, acc: 0, id: e.pointerId };
+    drag.last = pointerAngle(e.clientX, e.clientY);
+    dragMoved = false;
+  });
+  dial.addEventListener('pointermove', e => {
+    if (!drag || e.pointerId !== drag.id) return;
+    if (!dragMoved) {
+      if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 6) return;
+      dragMoved = true; cancelAnimationFrame(raf); dial.classList.add('dragging');
+      try { dial.setPointerCapture(e.pointerId); } catch (_) {}
+      drag.last = pointerAngle(e.clientX, e.clientY);
+    }
+    const a = pointerAngle(e.clientX, e.clientY);
+    let d = a - drag.last; if (d > 180) d -= 360; if (d < -180) d += 360;
+    drag.acc += d; drag.last = a; ang = drag.ang0 + drag.acc; render();
+  });
+  const endDrag = e => {
+    if (!drag) return;
+    const moved = dragMoved; drag = null; dial.classList.remove('dragging');
+    if (moved) { go(mod(Math.round(-ang / STEP), N)); setTimeout(() => { dragMoved = false; }, 0); }
+  };
+  dial.addEventListener('pointerup', endDrag);
+  dial.addEventListener('pointercancel', endDrag);
+
+  /* swipe the text boxes on phones */
+  const info = $('#info'); let sw = null;
+  info.addEventListener('pointerdown', e => { sw = { x: e.clientX, y: e.clientY }; });
+  info.addEventListener('pointerup', e => {
+    if (!sw) return; const dx = e.clientX - sw.x, dy = e.clientY - sw.y; sw = null;
+    if (Math.abs(dx) > 70 && Math.abs(dy) < 50) go(cur + (dx < 0 ? 1 : -1));
+  });
+
+  /* ---------------- audio: YouTube clips ---------------- */
+  const DWELL = 18000, bar = $('#bar');
+  const ICON_PLAY = '<svg viewBox="0 0 14 14" fill="currentColor" aria-hidden="true"><path d="M3.5 2l8 5-8 5z"/></svg>';
+  const ICON_PAUSE = '<svg viewBox="0 0 14 14" fill="currentColor" aria-hidden="true"><rect x="3" y="2" width="3" height="10" rx="1"/><rect x="8" y="2" width="3" height="10" rx="1"/></svg>';
+  const vbox = document.createElement('div');
+  vbox.className = 'video';
+  vbox.innerHTML = '<div id="yt"></div><div class="vnote" id="vnote"></div>';
+  $('#links').before(vbox);
+  const vnote = $('#vnote');
+  const autoBtn = document.createElement('button');
+  autoBtn.type = 'button'; autoBtn.className = 'btn'; autoBtn.id = 'auto'; autoBtn.textContent = 'Auto';
+  autoBtn.setAttribute('aria-pressed', 'false'); autoBtn.setAttribute('aria-label', 'Auto-advance to the next song');
+  document.querySelector('.controls').appendChild(autoBtn);
+
+  const hosted = /^https?:$/.test(location.protocol);
+  let yt = null, ytReady = false, ytDead = false;
+  let wantPlay = false, playing = false, ended = false, ourPause = false, lastLoad = 0, poll = 0;
+  let auto = false, elapsed = 0, last = 0, dwellRaf = 0;
+  const bad = {};
+
+  const setProg = p => { bar.style.strokeDashoffset = (301.6 * (1 - Math.max(0, Math.min(1, p)))).toFixed(1); };
+  const note = html => { vnote.innerHTML = html || ''; vnote.classList.toggle('show', !!html); };
+  const badNote = i => `<div>This clip can't play inside the page.<br><a href="https://www.youtube.com/watch?v=${SONGS[i].yt}" target="_blank" rel="noopener noreferrer">Open it on YouTube</a></div>`;
+  function setIcon() {
+    $('#hico').innerHTML = playing ? ICON_PAUSE : ICON_PLAY;
+    hub.setAttribute('aria-label', playing ? 'Pause' : 'Play');
+    hub.setAttribute('aria-pressed', String(playing));
+  }
+  function resetAuto() { elapsed = 0; if (!(ytReady && wantPlay)) setProg(0); }
+
+  function initAudio() {
+    if (!hosted) { ytDead = true; note('<div>Audio plays once this page is hosted online, for example on GitHub Pages.<br>Opening the file straight from your computer will not play it.</div>'); return; }
+    window.onYouTubeIframeAPIReady = () => {
+      yt = new YT.Player('yt', {
+        width: '100%', height: '100%', videoId: SONGS[cur].yt,
+        playerVars: { playsinline: 1, controls: 0, disablekb: 1, fs: 0, rel: 0, modestbranding: 1, iv_load_policy: 3, start: Math.floor(SONGS[cur].start), origin: location.origin },
+        events: { onReady, onStateChange, onError }
+      });
+    };
+    const sc = document.createElement('script');
+    sc.src = 'https://www.youtube.com/iframe_api'; sc.async = true; sc.onerror = deadAudio;
+    document.head.appendChild(sc);
+    setTimeout(() => { if (!ytReady) deadAudio(); }, 9000);
+  }
+  function deadAudio() {
+    if (ytReady) return;
+    ytDead = true;
+    note('<div>Could not load the YouTube player.<br>Check your connection, or use the Spotify and YouTube buttons below.</div>');
+  }
+  function onReady() {
+    ytReady = true; note(''); try { yt.setVolume(100); } catch (_) {}
+    if (wantPlay) playSong(cur);
+  }
+  function onStateChange(e) {
+    const S = YT.PlayerState;
+    if (e.data === S.PLAYING) {
+      const t = yt.getCurrentTime(), c = SONGS[cur];
+      if (t >= c.end - .3 || t < c.start - 2) yt.seekTo(c.start, true);
+      playing = true; ended = false; wantPlay = true; note(''); startPoll();
+    } else if (e.data === S.PAUSED) {
+      playing = false;
+      if (!ourPause && performance.now() - lastLoad > 1500) wantPlay = false;
+      ourPause = false;
+    } else if (e.data === S.ENDED) { playing = false; clipEnded(); }
+    else if (e.data === S.CUED) { playing = false; }
+    setIcon();
+  }
+  function onError() {
+    bad[cur] = true; playing = false; setIcon(); note(badNote(cur));
+    if (auto && wantPlay) setTimeout(() => go(cur + 1), 1500);
+  }
+  function startPoll() { clearInterval(poll); poll = setInterval(tickClip, 100); }
+  function tickClip() {
+    if (!ytReady || !playing) return;
+    const c = SONGS[cur], t = yt.getCurrentTime(), rel = t - c.start;
+    setProg(rel / (c.end - c.start));
+    const v = Math.max(0, Math.min(1, rel / .9, (c.end - t) / 1.5));
+    try { yt.setVolume(Math.round(100 * v)); } catch (_) {}
+    if (t >= c.end) clipEnded();
+  }
+  function clipEnded() {
+    clearInterval(poll);
+    ourPause = true; try { yt.pauseVideo(); } catch (_) {}
+    playing = false; ended = true; setProg(1); setIcon();
+    if (auto && wantPlay) setTimeout(() => go(cur + 1), 700);
+  }
+  function stopClip() {
+    clearInterval(poll);
+    if (ytReady && playing) { ourPause = true; try { yt.pauseVideo(); } catch (_) {} }
+    playing = false; ended = false; setIcon(); setProg(0);
+  }
+  function playSong(i) {
+    note(bad[i] ? badNote(i) : (ytDead ? vnote.innerHTML : ''));
+    if (ytDead || !ytReady) return;
+    const c = SONGS[i]; lastLoad = performance.now();
+    try {
+      if (wantPlay) { yt.loadVideoById({ videoId: c.yt, startSeconds: c.start }); yt.setVolume(0); }
+      else yt.cueVideoById({ videoId: c.yt, startSeconds: c.start });
+    } catch (_) {}
+  }
+  function togglePlay() {
+    if (ytDead) return;
+    if (!ytReady) { wantPlay = true; note('<div>Loading the player…</div>'); return; }
+    if (playing) { wantPlay = false; ourPause = true; yt.pauseVideo(); return; }
+    wantPlay = true; lastLoad = performance.now();
+    const c = SONGS[cur], t = yt.getCurrentTime();
+    if (ended || t < c.start - 1 || t >= c.end) { yt.seekTo(c.start, true); yt.setVolume(0); }
+    yt.playVideo();
+  }
+  hub.addEventListener('click', togglePlay);
+
+  /* auto-advance: after each clip (or every 18s when no audio is playing) */
+  function dwellTick(t) {
+    if (!auto) return;
+    dwellRaf = requestAnimationFrame(dwellTick);
+    const dt = Math.min(100, t - last); last = t;
+    if (ytReady && wantPlay && !ytDead) return;
+    elapsed += dt; setProg(elapsed / DWELL);
+    if (elapsed >= DWELL) { elapsed = 0; go(cur + 1); }
+  }
+  function toggleAuto() {
+    auto = !auto;
+    autoBtn.setAttribute('aria-pressed', String(auto)); autoBtn.classList.toggle('on', auto);
+    cancelAnimationFrame(dwellRaf);
+    if (auto) { last = performance.now(); dwellRaf = requestAnimationFrame(dwellTick); }
+    else { elapsed = 0; if (!(ytReady && wantPlay)) setProg(0); }
+  }
+  autoBtn.addEventListener('click', toggleAuto);
+  document.addEventListener('visibilitychange', () => { last = performance.now(); });
+
+  /* tune mode: press T, then S / E / R while a song plays */
+  const tune = document.createElement('div');
+  tune.className = 'tune'; tune.hidden = true; document.body.appendChild(tune);
+  let tuneOn = false;
+  const TKEY = 'fyePlaylistClips';
+  try {
+    const saved = JSON.parse(localStorage.getItem(TKEY) || 'null');
+    if (Array.isArray(saved) && saved.length === N) saved.forEach((c, i) => { if (c && c[0] >= 0 && c[1] > c[0]) { SONGS[i].start = c[0]; SONGS[i].end = c[1]; } });
+  } catch (_) {}
+  const fmt = t => Math.floor(t / 60) + ':' + (t % 60).toFixed(1).padStart(4, '0');
+  const clipsJson = () => JSON.stringify(SONGS.map(x => [+x.start.toFixed(1), +x.end.toFixed(1)]));
+  function drawTune() {
+    if (!tuneOn) return;
+    const c = SONGS[cur], t = ytReady ? yt.getCurrentTime() : 0;
+    tune.innerHTML = `<b>Tune clips</b> · song ${cur + 1} · now ${fmt(t)} · clip ${fmt(c.start)} to ${fmt(c.end)}<br><span>S: start here (clip becomes 32s) · E: end here · R: replay clip · T: close</span><code>${clipsJson()}</code>`;
+  }
+  setInterval(drawTune, 250);
+  function saveTune() { try { localStorage.setItem(TKEY, clipsJson()); } catch (_) {} drawTune(); }
+  function tuneKey(e) {
+    const k = e.key.toLowerCase();
+    if (k === 't') { tuneOn = !tuneOn; tune.hidden = !tuneOn; drawTune(); return true; }
+    if (!tuneOn || !ytReady) return false;
+    const c = SONGS[cur], t = yt.getCurrentTime();
+    if (k === 's') { c.start = Math.max(0, Math.round(t * 2) / 2); c.end = c.start + 32; saveTune(); return true; }
+    if (k === 'e' && t > c.start + 3) { c.end = Math.round(t * 2) / 2; saveTune(); return true; }
+    if (k === 'r') { wantPlay = true; ended = false; lastLoad = performance.now(); yt.seekTo(c.start, true); yt.setVolume(0); yt.playVideo(); return true; }
+    return false;
+  }
+
+  /* ---------------- start ---------------- */
+  setIcon();
+  render();
+  show(0, 1, true);
+  initAudio();
+  if (!reduce) {
+    wheel.animate([{ opacity: 0, transform: 'scale(.9) rotate(-18deg)' }, { opacity: 1, transform: 'none' }], { duration: 1600, easing: EASE, fill: 'backwards' });
+  }
+})();
+</script>
+</body>
+</html>
